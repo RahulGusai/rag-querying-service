@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+gunicorn
+psycopg[binary]
+pgvector
+openai
+numpy
+python-dotenv
+pydantic>=2.0
+pydantic-settings>=2.0
+httpx
+load_dotenv
+supabase
