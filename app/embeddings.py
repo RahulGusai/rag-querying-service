@@ -1,19 +1,17 @@
 # embeddings.py
 import logging
 import numpy as np
-from .config import settings
-from openai import OpenAI
-
-client = OpenAI(api_key=settings.openai_api_key)
+from .provider import client, OPENROUTER_EMBEDDING_MODEL
 
 
 logger = logging.getLogger('query_service')
 
 
-async def embed_text(text: str, model: str = 'text-embedding-3-small') -> list:
-    # Uses OpenAI embeddings endpoint. Returns a normalized vector (unit length).
+async def embed_text(text: str) -> list:
+    # Uses OpenRouter's OpenAI-compatible endpoint and returns a unit vector.
     try:
-        resp = client.embeddings.create(input=[text], model=model)
+        resp = client.embeddings.create(
+            input=[text], model=OPENROUTER_EMBEDDING_MODEL)
         vec = resp.data[0].embedding
         # normalize
         arr = np.array(vec, dtype=float)

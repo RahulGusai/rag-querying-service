@@ -1,37 +1,57 @@
-# FastAPI Querying Service (MVP)
+# FastAPI RAG Query Service
 
-This repository contains a FastAPI-based querying service intended to run on Cloud Run.
-It implements the MVP querying pipeline you specified:
+This FastAPI service runs the query side of a Supabase-backed RAG pipeline. It
+uses OpenRouter as its only inference provider through OpenRouter's
+OpenAI-compatible API.
 
-- Accepts workspace_id and query
-- Looks up latest successful job for workspace in Postgres (Supabase)
-- If no index exists, calls LLM (default GPT-5) without context
-- If index exists, fetches job_files_snapshot -> file_chunks -> embeddings
-- Computes query embedding, finds similar embeddings, reranks, respects context window limit
-- Calls LLM with context and returns response, with `used_embeddings` flag
+The `/query` endpoint:
 
-Files:
+- accepts `workspace_id` and `query`;
+- finds the latest completed indexing job in Supabase;
+- embeds the query and retrieves matching chunks when an index is available;
+- calls the configured OpenRouter model with the selected context; and
+- returns the answer, context sources, model, and `used_embeddings` flag.
 
-- app/main.py : FastAPI entrypoint
-- app/config.py : Environment-based configuration
-- app/db.py : Async DB helpers
-- app/embeddings.py : Embedding + similarity helpers
-- app/rerank.py : Simple reranker
-- app/schemas.py : Pydantic request/response models
-- app/utils.py : utility helpers (token estimation, logging)
-- Dockerfile
-- requirements.txt
-- .env.example
+## Configuration
 
-Notes:
+Copy `.env.example` to `.env` for local development. These OpenRouter settings
+are required:
 
-- This is an opinionated but minimal production-ready service for MVP.
-- You must provide the following environment variables at runtime:
-  DATABASE_DSN : Postgres connection string (Supabase)
-  OPENAI_API_KEY : OpenAI API key (or proxy)
-  DEFAULT_LLM_MODEL : default LLM model (defaults to gpt-5)
-  MAX_CONTEXT_TOKENS : integer, tokens to reserve for context (defaults to 3000)
-  PORT : server port (default 8080 for Cloud Run)
-- The code assumes pgvector is installed and configured in the database.
+```dotenv
+PROVIDER=openrouter
+MODEL=openai/gpt-5
+API_KEY=replace-with-openrouter-api-key
+```
 
-Use this project as the starting point for Cloud Run deployment.
+`MODEL` must be an OpenRouter model slug. The service rejects any `PROVIDER`
+other than `openrouter`, and callers cannot override `MODEL` in a query request.
+Query embeddings also go through OpenRouter using
+`openai/text-embedding-3-small`, preserving compatibility with existing
+1536-dimension vectors.
+
+See `.env.example` for the Supabase, retrieval, token-limit, and runtime
+settings.
+
+## Railway migration
+
+In the existing Railway service variables:
+
+1. Add `PROVIDER=openrouter`.
+2. Add `MODEL` with the selected OpenRouter model slug.
+3. Add `API_KEY` with an OpenRouter API key.
+4. Remove the obsolete `OPENAI_API_KEY` and `DEFAULT_LLM_MODEL` variables.
+5. Redeploy the current service.
+
+The HTTP endpoints and response schema remain unchanged. The `openai` Python
+package remains installed only as the OpenAI-compatible transport client; all
+inference and embedding requests use `https://openrouter.ai/api/v1`.
+
+## Run locally
+
+```bash
+pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8080
+```
+
+The database must have pgvector and the existing `match_embeddings` RPC
+configured. Check service availability at `GET /health`.

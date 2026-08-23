@@ -1,16 +1,13 @@
 import logging
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from .config import settings
 from .schemas import QueryRequest, QueryResponse, ContextSource
 from .db import get_latest_successful_job, match_and_fetch
 from .embeddings import embed_text
-from .utils import clamp_context_chunks, estimate_tokens_from_text
-from openai import OpenAI
-
-
-client = OpenAI(api_key=settings.openai_api_key)
+from .provider import client
+from .utils import clamp_context_chunks
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger('query_service')
@@ -31,7 +28,7 @@ app.add_middleware(
 async def query_endpoint(req: QueryRequest):
     workspace_id = req.workspace_id
     qtext = req.query.strip()
-    model = req.model or settings.default_llm_model
+    model = settings.model
 
     if not qtext:
         raise HTTPException(status_code=400, detail='Empty query provided')
@@ -42,7 +39,7 @@ async def query_endpoint(req: QueryRequest):
         # Fallback: call LLM without embeddings
         logger.info(
             'No successful job found for workspace %s; calling LLM without context', workspace_id)
-        resp, _ = await call_llm_inference(qtext, model, context=None)
+        resp, _ = await call_llm_inference(qtext, context=None)
 
         return QueryResponse(response=resp, used_embeddings=False, context_sources=[], model=model, raw_llm_response=None)
 
@@ -51,9 +48,9 @@ async def query_endpoint(req: QueryRequest):
     # 2) compute query embedding BEFORE fetching matches (server-side ANN expects query)
     try:
         query_vec = await embed_text(qtext)
-    except Exception as e:
+    except Exception:
         logger.exception('Query embedding failed; falling back to LLM-only')
-        resp, _ = await call_llm_inference(qtext, model, context=None)
+        resp, _ = await call_llm_inference(qtext, context=None)
         return QueryResponse(response=resp, used_embeddings=False, context_sources=[], model=model, raw_llm_response=None)
 
     # 3) fetch top-k matching chunks + embeddings from DB (server-side ANN + rerank)
@@ -63,7 +60,7 @@ async def query_endpoint(req: QueryRequest):
     if not candidates:
         logger.info(
             'No embeddings available for job %s; falling back to LLM-only', job_id)
-        resp, _ = await call_llm_inference(qtext, model, context=None)
+        resp, _ = await call_llm_inference(qtext, context=None)
         return QueryResponse(response=resp, used_embeddings=False, context_sources=[], model=model, raw_llm_response=None)
 
     # candidates are already ordered by score/distance from DB
@@ -90,13 +87,13 @@ async def query_endpoint(req: QueryRequest):
     context_payload = '\n\n'.join(
         context_text_parts) if context_text_parts else None
 
-    resp_text, raw = await call_llm_inference(qtext, model, context=context_payload)
+    resp_text, raw = await call_llm_inference(qtext, context=context_payload)
 
     return QueryResponse(response=resp_text, used_embeddings=bool(context_payload), context_sources=context_sources, model=model, raw_llm_response=raw)
 
 
-async def call_llm_inference(query: str, model: str, context: str = None):
-    """Call OpenAI LLM with optional context. Returns (response_text, raw_response)"""
+async def call_llm_inference(query: str, context: str = None):
+    """Call the configured OpenRouter model with optional context."""
     system_prompt = "You are an assistant that answers queries. Use provided context if available and state when you do."
     if context:
         prompt = f"Context:\n{context}\n\nUser Query:\n{query}\n\nAnswer using the context if relevant. If the answer is not in the context, be honest about it."
@@ -104,7 +101,7 @@ async def call_llm_inference(query: str, model: str, context: str = None):
         prompt = query
 
     try:
-        resp = client.chat.completions.create(model=model,
+        resp = client.chat.completions.create(model=settings.model,
                                               messages=[{'role': 'system', 'content': system_prompt},
                                                         {'role': 'user', 'content': prompt}],
                                               max_completion_tokens=settings.max_completion_tokens

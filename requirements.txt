@@ -9,5 +9,4 @@ python-dotenv
 pydantic>=2.0
 pydantic-settings>=2.0
 httpx
-load_dotenv
 supabase

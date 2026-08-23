@@ -1,7 +1,6 @@
 # config.py
-from typing import Optional
+from typing import Literal, Optional
 
-from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
@@ -14,27 +13,34 @@ class Settings(BaseSettings):
     read env vars and do coercion. Explicitly map env names where necessary.
     """
 
-    database_dsn: Optional[str] = Field(default=None, env="DATABASE_DSN")
-    openai_api_key: Optional[str] = Field(default=None, env="OPENAI_API_KEY")
+    provider: Literal["openrouter"] = Field(validation_alias="PROVIDER")
+    model: str = Field(min_length=1, validation_alias="MODEL")
+    api_key: str = Field(min_length=1, validation_alias="API_KEY")
 
-    default_llm_model: str = Field(default="gpt-5", env="DEFAULT_LLM_MODEL")
-    max_context_tokens: int = Field(default=272000, env="MAX_CONTEXT_TOKENS")
+    database_dsn: Optional[str] = Field(
+        default=None, validation_alias="DATABASE_DSN")
+
+    max_context_tokens: int = Field(
+        default=272000, validation_alias="MAX_CONTEXT_TOKENS")
     max_completion_tokens: int = Field(
-        default=10000, env="MAX_COMPLETION_TOKENS")
+        default=10000, validation_alias="MAX_COMPLETION_TOKENS")
 
-    port: int = Field(default=8080, env="PORT")
+    port: int = Field(default=8080, validation_alias="PORT")
 
-    supabase_url: Optional[str] = Field(default=None, env="SUPABASE_URL")
+    supabase_url: Optional[str] = Field(
+        default=None, validation_alias="SUPABASE_URL")
     supabase_service_role_key: Optional[str] = Field(
-        default=None, env="SUPABASE_SERVICE_ROLE_KEY")
+        default=None, validation_alias="SUPABASE_SERVICE_ROLE_KEY")
 
-    rag_top_k: int = Field(default=12, env="RAG_TOP_K")
+    rag_top_k: int = Field(default=12, validation_alias="RAG_TOP_K")
 
-    include_vectors: bool = Field(default=True, env="INCLUDE_VECTORS")
+    include_vectors: bool = Field(
+        default=True, validation_alias="INCLUDE_VECTORS")
 
     model_config = {
         "env_file": ".env",
         "case_sensitive": False,
+        "extra": "ignore",
     }
 
 

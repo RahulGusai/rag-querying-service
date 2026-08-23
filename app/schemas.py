@@ -4,7 +4,6 @@ from typing import Optional, List, Any
 class QueryRequest(BaseModel):
     workspace_id: str
     query: str
-    model: Optional[str] = None
 
 class ContextSource(BaseModel):
     file_id: str
